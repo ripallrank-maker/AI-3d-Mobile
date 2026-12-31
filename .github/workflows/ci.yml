@@ -81,7 +81,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
       - uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 34
+          # ARCore wants a camera with id 0, which the image for API 34 does not have.
+          api-level: 30
           arch: x86_64
           target: google_apis
           profile: pixel_6

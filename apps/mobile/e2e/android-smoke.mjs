@@ -130,7 +130,8 @@ try {
     if (i) await sleep(1000);
     cameras = adb('shell', 'dumpsys', 'media.camera').toString();
   }
-  console.log('Cameras:', /Number of camera devices: \d+/.exec(cameras)?.[0] ?? cameras.slice(0, 500));
+  console.log('Cameras:', /Number of camera devices: \d+/.exec(cameras)?.[0] ?? cameras.slice(0, 500),
+    [...cameras.matchAll(/Camera HAL device \S+|Device \d+ maps to "\d+"/g)].map(String));
   await tap(/^Bắt đầu quét$/);
   const opened = await find(/^(Huỷ|Không mở được ARCore.*|Máy này .*|Cần cài .*)$/i, 40);
   console.log('Scanner says:', opened.text);
