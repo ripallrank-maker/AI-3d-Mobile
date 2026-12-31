@@ -43,7 +43,13 @@ async function find(pattern, seconds = 60) {
   throw new Error(`Never saw ${pattern}`);
 }
 const tap = async (pattern) => {
-  const { x, y } = await find(pattern);
+  // Panels slide while the keyboard comes up: wait until the target stays where it is.
+  let { x, y } = await find(pattern);
+  for (let i = 0; i < 10; i++) {
+    const now = await find(pattern);
+    if (now.x === x && now.y === y) break;
+    ({ x, y } = now);
+  }
   adb('shell', 'input', 'tap', String(x), String(y));
 };
 const shot = async (name) => {
