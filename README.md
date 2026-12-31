@@ -1,6 +1,6 @@
 # AI 3D Mobile
 
-Ứng dụng xem 3D trên điện thoại, trong đó **chỉ AI mới sửa được cảnh**, thông qua MCP. Không có AI thì app chỉ ở chế độ xem.
+Ứng dụng xem 3D trên điện thoại, trong đó **chỉ AI mới sửa được cảnh**: AI bên ngoài qua MCP, hoặc chat ngay trong app. Không có AI thì app chỉ ở chế độ xem.
 
 ```
 App AI ──> cloud của AI ──MCP (https)──> apps/server ──WebSocket──> apps/mobile
@@ -51,6 +51,12 @@ Mỗi PR, GitHub Actions (workflow **CI**) build một file APK cho máy arm64. 
 | `TRUST_PROXY` | Số proxy phía trước (thường là `1`), để giới hạn tạo không gian theo đúng IP |
 | `EXPO_PUBLIC_SERVER_URL` | Đặt khi build app, để điền sẵn địa chỉ server |
 
+## Chat trong app
+
+Ô “Nhắn cho AI…” dùng Claude (`claude-opus-5-6`) với API key của chính người dùng, lấy tại [platform.claude.com](https://platform.claude.com/settings/keys) và **tính tiền riêng**, không nằm trong gói Claude Pro hay Max. Model này yêu cầu tổ chức cho phép lưu dữ liệu 30 ngày.
+
+Vòng lặp AI chạy trên server và dùng đúng các MCP tool bên dưới, nên chuyển sang app khác thì AI vẫn làm tiếp. Key lưu trên máy người dùng và gửi kèm mỗi tin nhắn; server dùng xong là bỏ, không ghi ra file. Nếu bộ lọc an toàn từ chối nhầm, API tự chuyển lượt đó sang model khác (`fallbacks`).
+
 ## MCP tools
 
 `get_scene`, `create_objects`, `update_objects`, `transform_objects`, `duplicate_objects`, `delete_objects`, `boolean_operation`, `set_environment`, `render_view`, `undo`, `redo`.
@@ -59,7 +65,7 @@ Mỗi PR, GitHub Actions (workflow **CI**) build một file APK cho máy arm64. 
 
 ## Quyền truy cập
 
-Mỗi không gian có hai mã tách biệt: mã sửa chỉ dùng được với MCP, mã xem chỉ dùng được để nhận cảnh và tải GLB. App nhận dữ liệu qua WebSocket và server bỏ qua mọi thứ app gửi lên.
+Mỗi không gian có hai mã tách biệt: mã sửa chỉ dùng được với MCP, mã xem chỉ dùng được để nhận cảnh và tải GLB. App nhận dữ liệu qua WebSocket và server bỏ qua mọi thứ gửi ngược lên đó. App chỉ gửi được tin nhắn cho AI, không có lệnh sửa cảnh.
 
 Địa chỉ MCP chứa mã sửa, nên ai có nó đều sửa được cảnh. Client nào hỗ trợ header thì có thể gọi `/mcp` với `Authorization: Bearer <mã>`.
 

@@ -2,6 +2,7 @@ import { createServer, type Server } from 'node:http';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import { WebSocketServer, type WebSocket } from 'ws';
+import { Chat, ChatBusyError } from './chat.js';
 import { exportGlb } from './glb.js';
 import type { Store } from './store.js';
 import { createMcpServer } from './tools.js';
@@ -18,7 +19,7 @@ export function createApp(store: Store, webDir = process.env.WEB_DIR): Server {
   app.use((req, res, next) => {
     res.set({
       'Access-Control-Allow-Origin': '*',
-      'Access-Control-Allow-Headers': '*, Authorization',
+      'Access-Control-Allow-Headers': '*, Authorization, X-Api-Key',
       'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
       'Referrer-Policy': 'no-referrer',
     });
@@ -43,6 +44,37 @@ export function createApp(store: Store, webDir = process.env.WEB_DIR): Server {
     const ws = await store.find('view', String(req.query.token ?? ''));
     if (!ws) return void res.status(404).json({ error: 'Unknown workspace' });
     res.type('model/gltf-binary').attachment('scene.glb').send(await exportGlb(ws.doc));
+  });
+
+  // Lets a viewer tell a server it cannot reach from a workspace that is gone.
+  app.get('/api/workspace', async (req, res) => {
+    const ws = await store.find('view', String(req.query.token ?? ''));
+    res.status(ws ? 200 : 404).json({ exists: !!ws });
+  });
+
+  const chat = new Chat();
+  const editing = (req: Request) => store.find('edit', /^Bearer (.+)$/i.exec(req.headers.authorization ?? '')?.[1] ?? '');
+  // Answers at once. The reply and the changes reach the app through its socket.
+  app.post('/api/chat', async (req, res) => {
+    const ws = await editing(req);
+    if (!ws) return void res.status(404).json({ error: 'Unknown workspace' });
+    const text = typeof req.body?.text === 'string' ? req.body.text.trim() : '';
+    const apiKey = req.get('x-api-key')?.trim();
+    if (!text || text.length > 8000) return void res.status(400).json({ error: 'Send between 1 and 8000 characters' });
+    if (!apiKey) return void res.status(400).json({ error: 'Missing API key' });
+    try {
+      chat.send(ws, text, apiKey);
+    } catch (e) {
+      if (e instanceof ChatBusyError) return void res.status(409).json({ error: e.message });
+      throw e;
+    }
+    res.status(202).json({ ok: true });
+  });
+  app.post('/api/chat/stop', async (req, res) => {
+    const ws = await editing(req);
+    if (!ws) return void res.status(404).json({ error: 'Unknown workspace' });
+    chat.stop(ws);
+    res.json({ ok: true });
   });
 
   // The secret can sit in the URL (clients without header support) or in a bearer header.

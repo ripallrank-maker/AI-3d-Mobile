@@ -10,6 +10,8 @@ export interface ViewerHandle {
 interface Props {
   doc: SceneDoc;
   selectedId: string | null;
+  /** Height at the bottom hidden behind a panel. */
+  covered: number;
   onSelect(id: string | null): void;
 }
 
@@ -29,11 +31,11 @@ function touchState(e: GestureResponderEvent) {
   };
 }
 
-export const Viewer = forwardRef<ViewerHandle, Props>(function Viewer({ doc, selectedId, onSelect }, ref) {
+export const Viewer = forwardRef<ViewerHandle, Props>(function Viewer({ doc, selectedId, covered, onSelect }, ref) {
   const view = useRef<SceneView | null>(null);
   const layout = useRef({ width: 0, height: 0 });
-  const latest = useRef({ doc, selectedId, onSelect });
-  latest.current = { doc, selectedId, onSelect };
+  const latest = useRef({ doc, selectedId, covered, onSelect });
+  latest.current = { doc, selectedId, covered, onSelect };
   const [error, setError] = useState<string | null>(null);
 
   useImperativeHandle(ref, () => ({ resetCamera: () => view.current?.resetCamera() }), []);
@@ -42,6 +44,7 @@ export const Viewer = forwardRef<ViewerHandle, Props>(function Viewer({ doc, sel
     const { width, height } = layout.current;
     const ratio = PixelRatio.get();
     view.current?.resize(Math.round(width * ratio), Math.round(height * ratio));
+    view.current?.setCovered(latest.current.covered * ratio);
   };
 
   const onContextCreate = useCallback((gl: ExpoWebGLRenderingContext) => {
@@ -61,6 +64,7 @@ export const Viewer = forwardRef<ViewerHandle, Props>(function Viewer({ doc, sel
     view.current?.setDoc(doc);
     view.current?.select(selectedId);
   }, [doc, selectedId]);
+  useEffect(() => view.current?.setCovered(covered * PixelRatio.get()), [covered]);
   useEffect(() => () => {
     view.current?.dispose();
     view.current = null;

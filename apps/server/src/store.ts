@@ -1,16 +1,19 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { diffScene, emptyScene, type Activity, type SceneDoc, type ServerMessage } from '@ai3d/shared';
+import { diffScene, emptyScene, type Activity, type ChatMessage, type SceneDoc, type ServerMessage } from '@ai3d/shared';
 
 const HISTORY = 50;
 const ACTIVITY = 50;
+const CHAT = 100;
 
 interface Saved {
   editHash: string;
   viewHash: string;
   doc: SceneDoc;
   activity: Activity[];
+  /** Missing in files written before the chat existed. */
+  chat?: ChatMessage[];
 }
 
 const sha = (s: string) => createHash('sha256').update(s).digest('hex');
@@ -30,6 +33,18 @@ export class Workspace {
 
   get doc() {
     return this.saved.doc;
+  }
+
+  get chat(): ChatMessage[] {
+    return this.saved.chat ?? [];
+  }
+
+  putChat(message: ChatMessage) {
+    const known = this.chat.some((m) => m.id === message.id);
+    const chat = known ? this.chat.map((m) => (m.id === message.id ? message : m)) : [...this.chat, message];
+    this.saved = { ...this.saved, chat: chat.slice(-CHAT) };
+    this.emit({ type: 'chat', message });
+    if (message.state !== 'running') this.saveSoon();
   }
 
   get watched() {
@@ -66,6 +81,10 @@ export class Workspace {
     const activity: Activity = { at: Date.now(), tool, summary };
     this.saved = { ...this.saved, doc, activity: [...this.saved.activity, activity].slice(-ACTIVITY) };
     this.emit({ type: 'patch', patch: diffScene(before, doc), activity });
+    this.saveSoon();
+  }
+
+  private saveSoon() {
     void this.save().catch((e) => console.error(`Could not save workspace ${this.id}:`, e));
   }
 
@@ -75,7 +94,8 @@ export class Workspace {
   }
 
   snapshot(): ServerMessage {
-    return { type: 'snapshot', doc: this.doc, activity: this.saved.activity, aiActiveAt: this.aiActiveAt };
+    const { doc, activity } = this.saved;
+    return { type: 'snapshot', doc, activity, aiActiveAt: this.aiActiveAt, chat: this.chat };
   }
 
   subscribe(listener: (m: ServerMessage) => void) {
@@ -147,7 +167,10 @@ export class Store {
 
   private async load(id: string) {
     try {
-      return new Workspace(id, this.file(id), JSON.parse(await readFile(this.file(id), 'utf8')));
+      const saved: Saved = JSON.parse(await readFile(this.file(id), 'utf8'));
+      // A reply still marked as running belongs to a run that died with the server.
+      const chat = saved.chat?.map((m) => (m.state === 'running' ? { ...m, state: 'stopped' as const } : m));
+      return new Workspace(id, this.file(id), { ...saved, chat });
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code === 'ENOENT') return null;
       throw e;

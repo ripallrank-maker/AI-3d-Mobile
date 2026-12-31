@@ -1,6 +1,7 @@
 // Drives the installed app through adb: create a workspace, let an MCP client build, check the picture.
 import { execFileSync, spawn } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
+import { createFakeClaude, says, uses } from '../../server/test/fake-claude.ts';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
@@ -9,8 +10,10 @@ const APP = 'com.ripallrank.ai3dmobile';
 const adb = (...args) => execFileSync('adb', args, { maxBuffer: 1 << 28 });
 mkdirSync('smoke', { recursive: true });
 
+const claude = createFakeClaude();
+claude.server.listen(8999);
 const server = spawn(process.execPath, ['--import', 'tsx', 'apps/server/src/main.ts'], {
-  env: { ...process.env, DATA_DIR: 'smoke-data' },
+  env: { ...process.env, DATA_DIR: 'smoke-data', ANTHROPIC_BASE_URL: 'http://127.0.0.1:8999' },
   stdio: 'inherit',
 });
 
@@ -80,6 +83,24 @@ try {
   await shot('4-picked');
   adb('shell', 'input', 'swipe', '300', '900', '700', '1000', '400');
   await shot('5-orbit');
+
+  // The chat, with the keyboard up: the input and the send button must stay reachable.
+  const type = (text) => adb('shell', 'input', 'text', text);
+  await tap(/^Nhắn cho AI…$/);
+  await tap(/^sk-ant-…$/);
+  type('sk-ant-smoke');
+  await shot('6-key');
+  await tap(/^Lưu key$/);
+  await tap(/^Nhắn cho AI…$/);
+  type('add%sa%sball');
+  await shot('7-typing');
+  claude.replies.push(
+    uses('create_objects', { objects: [{ name: 'Ball', geometry: { type: 'sphere', radius: 0.1 }, position: [0.4, 0.85, 0], material: { color: '#d94f3a' } }] }),
+    says('Added a red ball.'),
+  );
+  await tap(/^Gửi$/);
+  await find(/^Added a red ball\.$/);
+  await shot('8-chat');
   console.log('Smoke test passed');
 } catch (e) {
   await shot('failed').catch(() => {});
@@ -88,4 +109,6 @@ try {
 } finally {
   writeFileSync('smoke/logcat.txt', adb('logcat', '-d', '-s', 'ReactNativeJS:*', 'AndroidRuntime:*', 'EXGL:*', 'libc:F'));
   server.kill();
+  claude.server.closeAllConnections();
+  claude.server.close();
 }

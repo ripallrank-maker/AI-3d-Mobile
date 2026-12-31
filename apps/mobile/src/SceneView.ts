@@ -18,6 +18,8 @@ export class SceneView {
   private bounds = new THREE.Box3();
   private frame: number | null = null;
   private size = { width: 1, height: 1 };
+  /** Pixels at the bottom hidden behind a panel. */
+  private covered = 0;
 
   private yaw = START.yaw;
   private pitch = START.pitch;
@@ -49,6 +51,13 @@ export class SceneView {
     this.size = { width, height };
     this.renderer.setSize(width, height, false);
     this.camera.aspect = width / height;
+    if (this.autoFit) this.fit();
+    this.invalidate();
+  }
+
+  /** Centre the picture in what is left above a panel. In physical pixels. */
+  setCovered(pixels: number) {
+    this.covered = Math.max(0, Math.min(pixels, this.size.height * 0.7));
     if (this.autoFit) this.fit();
     this.invalidate();
   }
@@ -165,7 +174,10 @@ export class SceneView {
       ? new THREE.Box3(new THREE.Vector3(-1, 0, -1), new THREE.Vector3(1, 1, 1))
       : this.bounds;
     box.getCenter(this.target);
-    this.distance = fitDistance(box, FOV, this.size.width / this.size.height) * 1.1;
+    const { width, height } = this.size;
+    const free = height - this.covered;
+    // The free part sees a smaller angle than the whole view, so step back in proportion.
+    this.distance = fitDistance(box, FOV, width / free) * (height / free) * 1.1;
   }
 
   private placeCamera() {
@@ -177,7 +189,8 @@ export class SceneView {
     );
     this.camera.near = this.distance / 100;
     this.camera.far = this.distance * 100;
-    this.camera.updateProjectionMatrix();
+    const { width, height } = this.size;
+    this.camera.setViewOffset(width, height, 0, this.covered / 2, width, height);
     this.camera.lookAt(this.target);
     this.camera.updateMatrixWorld();
   }

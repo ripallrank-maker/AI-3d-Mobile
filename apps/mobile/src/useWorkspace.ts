@@ -1,16 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
-import { applyPatch, emptyScene, type Activity, type SceneDoc, type ServerMessage } from '@ai3d/shared';
+import { applyPatch, emptyScene, type Activity, type ChatMessage, type SceneDoc, type ServerMessage } from '@ai3d/shared';
 import { loadScene, loadWorkspace, saveScene, saveWorkspace, type Workspace } from './storage';
 
-export type Link = 'loading' | 'none' | 'connecting' | 'online' | 'offline';
+export type Link = 'loading' | 'none' | 'connecting' | 'online' | 'offline' | 'gone';
 const AI_IDLE_MS = 60_000;
 
-/** Receives the scene from the server. There is deliberately no way to send a change back. */
+/** Receives the scene from the server. The only thing sent back is what the person says to the AI. */
 export function useWorkspace() {
   const [workspace, setWorkspace] = useState<Workspace | null>(null);
   const [doc, setDoc] = useState<SceneDoc>(emptyScene);
   const [activity, setActivity] = useState<Activity[]>([]);
+  const [chat, setChat] = useState<ChatMessage[]>([]);
   const [link, setLink] = useState<Link>('loading');
   const [aiAt, setAiAt] = useState<number | null>(null);
   const [aiActive, setAiActive] = useState(false);
@@ -34,6 +35,7 @@ export function useWorkspace() {
     let save: ReturnType<typeof setTimeout> | undefined;
     let attempts = 0;
     let stopped = false;
+    let opened = false;
 
     const show = (next: SceneDoc) => {
       setDoc((docRef.current = next));
@@ -49,7 +51,9 @@ export function useWorkspace() {
         const m = JSON.parse(String(e.data)) as ServerMessage;
         if (m.type === 'snapshot') {
           attempts = 0;
+          opened = true;
           setLink('online');
+          setChat(m.chat ?? []);
           setActivity(m.activity);
           setAiAt(m.aiActiveAt);
           show(m.doc);
@@ -58,12 +62,33 @@ export function useWorkspace() {
           if (!next) return reopen();
           setActivity((a) => [...a, m.activity].slice(-50));
           show(next);
-        } else setAiAt(m.at);
+        } else if (m.type === 'chat') {
+          setChat((all) =>
+            all.some((c) => c.id === m.message.id)
+              ? all.map((c) => (c.id === m.message.id ? m.message : c))
+              : [...all, m.message],
+          );
+        } else if (m.type === 'ai') setAiAt(m.at);
       };
       current.onclose = () => {
         if (stopped || socket !== current) return;
+        const again = () => {
+          retry = setTimeout(open, Math.min(30_000, 1000 * 2 ** attempts++));
+        };
         setLink('offline');
-        retry = setTimeout(open, Math.min(30_000, 1000 * 2 ** attempts++));
+        if (opened) {
+          opened = false;
+          return again();
+        }
+        // Refused outright: the server may have lost this workspace, which retrying cannot fix.
+        void fetch(`${workspace.server}/api/workspace?token=${workspace.viewToken}`)
+          .then(async (r) => r.status === 404 && (await r.json()).exists === false)
+          .catch(() => false)
+          .then((gone) => {
+            if (stopped || socket !== current) return;
+            if (gone) setLink('gone');
+            else again();
+          });
       };
     };
     const reopen = () => {
@@ -117,9 +142,31 @@ export function useWorkspace() {
     await saveWorkspace(next);
     setDoc((docRef.current = emptyScene()));
     setActivity([]);
+    setChat([]);
     setAiAt(null);
     setWorkspace(next);
+    return next;
   }, []);
 
-  return { workspace, doc, activity, link, aiActive, create };
+  /** Throws with a message for the person when the server does not accept it. */
+  const send = useCallback(async (to: Workspace, text: string, apiKey: string) => {
+    let res: Response;
+    try {
+      res = await fetch(`${to.server}/api/chat`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${to.editToken}`, 'X-Api-Key': apiKey, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text }),
+      });
+    } catch {
+      throw new Error('Không gọi được server. Kiểm tra mạng rồi gửi lại.');
+    }
+    if (res.status === 409) throw new Error('AI đang làm dở. Đợi xong hoặc bấm Dừng.');
+    if (!res.ok) throw new Error(`Server trả lỗi ${res.status}`);
+  }, []);
+
+  const stop = useCallback((to: Workspace) => {
+    void fetch(`${to.server}/api/chat/stop`, { method: 'POST', headers: { Authorization: `Bearer ${to.editToken}` } }).catch(() => {});
+  }, []);
+
+  return { workspace, doc, activity, chat, link, aiActive, create, send, stop };
 }

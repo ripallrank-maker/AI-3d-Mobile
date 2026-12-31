@@ -54,9 +54,20 @@ export interface Activity {
   summary: string;
 }
 
+export interface ChatMessage {
+  id: string;
+  role: 'user' | 'assistant';
+  text: string;
+  at: number;
+  /** User messages are always 'done'. */
+  state: 'running' | 'done' | 'stopped' | 'error';
+}
+
 /** Messages only ever flow server -> viewer. A viewer has nothing it can send. */
 export type ServerMessage =
-  | { type: 'snapshot'; doc: SceneDoc; activity: Activity[]; aiActiveAt: number | null }
+  | { type: 'snapshot'; doc: SceneDoc; activity: Activity[]; aiActiveAt: number | null; chat: ChatMessage[] }
+  /** A new message, or the new content of the one with the same id. */
+  | { type: 'chat'; message: ChatMessage }
   | { type: 'patch'; patch: ScenePatch; activity: Activity }
   | { type: 'ai'; at: number };
 
