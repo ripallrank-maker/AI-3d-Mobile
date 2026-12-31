@@ -1,0 +1,91 @@
+// Drives the installed app through adb: create a workspace, let an MCP client build, check the picture.
+import { execFileSync, spawn } from 'node:child_process';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+
+const APP = 'com.ripallrank.ai3dmobile';
+const adb = (...args) => execFileSync('adb', args, { maxBuffer: 1 << 28 });
+mkdirSync('smoke', { recursive: true });
+
+const server = spawn(process.execPath, ['--import', 'tsx', 'apps/server/src/main.ts'], {
+  env: { ...process.env, DATA_DIR: 'smoke-data' },
+  stdio: 'inherit',
+});
+
+const dump = () => {
+  try {
+    adb('shell', 'uiautomator', 'dump', '/sdcard/ui.xml');
+    return adb('exec-out', 'cat', '/sdcard/ui.xml').toString();
+  } catch {
+    return '';
+  }
+};
+async function find(pattern, seconds = 60) {
+  const end = Date.now() + seconds * 1000;
+  while (Date.now() < end) {
+    for (const [node] of dump().matchAll(/<node [^>]*>/g)) {
+      const text = /\btext="([^"]*)"/.exec(node)?.[1] ?? '';
+      const b = /bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/.exec(node);
+      if (pattern.test(text) && b) return { text, x: (+b[1] + +b[3]) / 2, y: (+b[2] + +b[4]) / 2 };
+    }
+    await sleep(1000);
+  }
+  throw new Error(`Never saw ${pattern}`);
+}
+const tap = async (pattern) => {
+  const { x, y } = await find(pattern);
+  adb('shell', 'input', 'tap', String(x), String(y));
+};
+const shot = async (name) => {
+  await sleep(2000);
+  writeFileSync(`smoke/${name}.png`, adb('exec-out', 'screencap', '-p'));
+};
+
+try {
+  adb('install', '-r', process.argv[2]);
+  adb('logcat', '-c');
+  adb('shell', 'monkey', '-p', APP, '-c', 'android.intent.category.LAUNCHER', '1');
+  await find(/^Cảnh đang trống$/, 120);
+  await shot('1-empty');
+  await tap(/^Kết nối AI$/);
+  await tap(/^Tạo không gian$/);
+  const { text } = await find(/\/mcp\/\w+\.\w+/);
+  await shot('2-connect');
+  await tap(/^Kết nối AI$/);
+
+  const ai = new Client({ name: 'smoke', version: '1' });
+  await ai.connect(new StreamableHTTPClientTransport(new URL(text.trim().replace('10.0.2.2', 'localhost'))));
+  const leg = (x, z) => ({ name: 'Chân', geometry: { type: 'box', width: 0.07, height: 0.7, depth: 0.07 }, position: [x, 0.35, z], material: { color: '#7a4720' } });
+  const result = await ai.callTool({
+    name: 'create_objects',
+    arguments: {
+      objects: [
+        { name: 'Mặt bàn', geometry: { type: 'box', width: 1.4, height: 0.05, depth: 0.8, bevel: 0.015 }, position: [0, 0.725, 0], material: { color: '#a0622d' } },
+        leg(-0.62, -0.32), leg(0.62, -0.32), leg(-0.62, 0.32), leg(0.62, 0.32),
+        { name: 'Kính', geometry: { type: 'sphere', radius: 0.12 }, position: [0, 0.87, 0], material: { color: '#3f7fa6', opacity: 0.5 } },
+      ],
+    },
+  });
+  if (result.isError) throw new Error(JSON.stringify(result.content));
+  await find(/^AI đang dựng$/);
+  await shot('3-table');
+  if (/Không vẽ được/.test(dump())) throw new Error('The app reported a drawing error');
+
+  // Picking proves that touches, camera and geometry line up on a real device.
+  const size = /(\d+)x(\d+)/.exec(adb('shell', 'wm', 'size').toString());
+  adb('shell', 'input', 'tap', String(size[1] / 2), String(Math.round(size[2] * 0.5)));
+  await find(/^(Mặt bàn|Kính|Chân)$/, 20);
+  await shot('4-picked');
+  adb('shell', 'input', 'swipe', '300', '900', '700', '1000', '400');
+  await shot('5-orbit');
+  console.log('Smoke test passed');
+} catch (e) {
+  await shot('failed').catch(() => {});
+  writeFileSync('smoke/ui.xml', dump());
+  throw e;
+} finally {
+  writeFileSync('smoke/logcat.txt', adb('logcat', '-d', '-s', 'ReactNativeJS:*', 'AndroidRuntime:*', 'EXGL:*', 'libc:F'));
+  server.kill();
+}

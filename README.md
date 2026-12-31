@@ -35,6 +35,10 @@ npm run mobile        # mở bằng Expo Go, hoặc bấm w để xem trên web
 
 Gói miễn phí ngủ sau 15 phút không dùng và **mất hết cảnh** khi ngủ. Khi đó phải tạo không gian mới và đổi lại địa chỉ connector.
 
+## Cài lên Android
+
+Mỗi PR, GitHub Actions (workflow **CI**) build một file APK cho máy arm64. Mở lần chạy mới nhất, tải `ai-3d-mobile-apk` ở mục Artifacts, giải nén rồi cài. APK ký bằng khoá debug nên chỉ để thử, không đưa lên Play Store được.
+
 ## Đưa server lên mạng
 
 `Dockerfile` ở thư mục gốc đóng gói server kèm bản web của app. Cần một proxy https phía trước và ổ đĩa lâu dài gắn vào `/data`. Chỉ chạy **một** bản server cho mỗi ổ đĩa.
