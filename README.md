@@ -1,1 +1,62 @@
-# AI-3d-Mobile
+# AI 3D Mobile
+
+Ứng dụng xem 3D trên điện thoại, trong đó **chỉ AI mới sửa được cảnh**, thông qua MCP. Không có AI thì app chỉ ở chế độ xem.
+
+```
+App AI ──> cloud của AI ──MCP (https)──> apps/server ──WebSocket──> apps/mobile
+                                         chạy tool, giữ cảnh         chỉ xem
+```
+
+- `apps/mobile`: app Expo / React Native. Xoay, zoom, chọn vật thể, xem lịch sử, tải GLB.
+- `apps/server`: MCP server (Streamable HTTP), lưu cảnh vào file, gửi thay đổi tới app.
+- `packages/shared`: định dạng cảnh và phần dựng hình, dùng chung cho cả hai.
+
+## Chạy thử
+
+```sh
+npm install
+npm run server        # cổng 8787
+npm run mobile        # mở bằng Expo Go, hoặc bấm w để xem trên web
+```
+
+1. Trong app, bấm **Kết nối AI**, nhập địa chỉ server (ví dụ `http://192.168.1.10:8787`) và bấm **Tạo không gian**.
+2. Chép địa chỉ MCP và thêm vào AI.
+   - Claude Code: `claude mcp add --transport http ai3d <địa chỉ>`
+   - Claude web / mobile: thêm custom connector tại claude.ai/customize/connectors. Claude gọi từ cloud nên server **phải có địa chỉ https công khai, cổng 443**.
+3. Nói với AI: “Tạo một cái bàn gỗ 4 chân”.
+
+## Đưa server lên mạng
+
+`Dockerfile` ở thư mục gốc chỉ đóng gói server. Cần một proxy https phía trước và ổ đĩa lâu dài gắn vào `/data`. Chỉ chạy **một** bản server cho mỗi ổ đĩa.
+
+| Biến | Ý nghĩa |
+|---|---|
+| `PORT` | Cổng, mặc định 8787 |
+| `DATA_DIR` | Nơi lưu cảnh, mặc định `./data` |
+| `TRUST_PROXY` | Số proxy phía trước (thường là `1`), để giới hạn tạo không gian theo đúng IP |
+| `EXPO_PUBLIC_SERVER_URL` | Đặt khi build app, để điền sẵn địa chỉ server |
+
+## MCP tools
+
+`get_scene`, `create_objects`, `update_objects`, `transform_objects`, `duplicate_objects`, `delete_objects`, `boolean_operation`, `set_environment`, `render_view`, `undo`, `redo`.
+
+`render_view` trả về ảnh để AI tự kiểm tra kết quả.
+
+## Quyền truy cập
+
+Mỗi không gian có hai mã tách biệt: mã sửa chỉ dùng được với MCP, mã xem chỉ dùng được để nhận cảnh và tải GLB. App nhận dữ liệu qua WebSocket và server bỏ qua mọi thứ app gửi lên.
+
+Địa chỉ MCP chứa mã sửa, nên ai có nó đều sửa được cảnh. Client nào hỗ trợ header thì có thể gọi `/mcp` với `Authorization: Bearer <mã>`.
+
+## Giới hạn của bản MVP
+
+- Chưa có OAuth hay tài khoản. Mất mã thì không mở lại được không gian.
+- Mỗi không gian một cảnh, tối đa 500 vật thể. Lịch sử undo mất khi server khởi động lại.
+- Chưa có texture, đổ bóng, phản xạ, animation, sửa từng đỉnh hay nhập file.
+
+## Kiểm tra
+
+```sh
+npm test
+npm run typecheck
+```
