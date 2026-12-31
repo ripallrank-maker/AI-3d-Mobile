@@ -33,7 +33,8 @@ async function find(pattern, seconds = 60) {
     for (const [node] of dump().matchAll(/<node [^>]*>/g)) {
       const text = /\btext="([^"]*)"/.exec(node)?.[1] ?? '';
       const b = /bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/.exec(node);
-      if (pattern.test(text) && b) return { text, x: (+b[1] + +b[3]) / 2, y: (+b[2] + +b[4]) / 2 };
+      // Something scrolled out of its panel has no height left, and a tap would hit what is over it.
+      if (pattern.test(text) && b && +b[4] > +b[2]) return { text, x: (+b[1] + +b[3]) / 2, y: (+b[2] + +b[4]) / 2 };
     }
     await sleep(1000);
   }
@@ -89,7 +90,7 @@ try {
   // The chat, with the keyboard up: the input and the send button must stay reachable.
   const type = (text) => adb('shell', 'input', 'text', text);
   await tap(/^Nhắn cho AI…$/);
-  await tap(/^sk-ant-…$/);
+  await tap(/^Dán API key/);
   type('sk-ant-smoke');
   await shot('6-key');
   await tap(/^Lưu key$/);

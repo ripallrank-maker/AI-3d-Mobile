@@ -11,14 +11,15 @@ interface ChatProps {
   apiKey: string | null;
   setApiKey(key: string | null): Promise<void>;
   onClose(): void;
-  onCovered(height: number): void;
+  /** Reports where the panel starts, so that the scene can move out from behind it. */
+  onTop(y: number): void;
 }
 
-export function Chat({ messages, progress, error, apiKey, setApiKey, onClose, onCovered }: ChatProps) {
+export function Chat({ messages, progress, error, apiKey, setApiKey, onClose, onTop }: ChatProps) {
   const list = useRef<ScrollViewInstance>(null);
   const started = messages.at(-1)?.at ?? 0;
   return (
-    <View style={styles.chat} onLayout={(e) => onCovered(e.nativeEvent.layout.height + 120)}>
+    <View style={styles.chat} onLayout={(e) => onTop(e.nativeEvent.layout.y)}>
       <View style={styles.chatHead}>
         <Text style={styles.sheetTitle}>Chat với AI</Text>
         <View style={styles.swatchRow}>
@@ -61,23 +62,24 @@ function KeyForm({ save }: { save(key: string): Promise<void> }) {
   const submit = () => save(value.trim()).catch(() => setError('Không lưu được key trên máy này.'));
   return (
     <View style={styles.block}>
-      <Text style={styles.body}>
-        Chat trong app cần API key của Claude. Key này tính tiền riêng theo lượng dùng, không nằm trong gói Claude Pro hay Max.
-      </Text>
-      <TextButton label="Lấy key tại platform.claude.com" onPress={() => void Linking.openURL('https://platform.claude.com/settings/keys')} />
       <TextInput
         style={styles.input}
         value={value}
         onChangeText={setValue}
-        placeholder="sk-ant-…"
+        placeholder="Dán API key Claude (sk-ant-…)"
         placeholderTextColor="#77808f"
         secureTextEntry
         autoCapitalize="none"
         autoCorrect={false}
         accessibilityLabel="API key"
+        onSubmitEditing={() => value.trim() && void submit()}
       />
       <Button label="Lưu key" primary disabled={!value.trim()} onPress={() => void submit()} />
       {error && <Text style={styles.warn}>{error}</Text>}
+      <Text style={styles.body}>
+        Chat trong app cần API key của Claude. Key này tính tiền riêng theo lượng dùng, không nằm trong gói Claude Pro hay Max.
+      </Text>
+      <TextButton label="Lấy key tại platform.claude.com" onPress={() => void Linking.openURL('https://platform.claude.com/settings/keys')} />
       <Text style={styles.muted}>
         {Platform.OS === 'web' ? 'Key được lưu trong trình duyệt này.' : 'Key được lưu trong kho bảo mật của máy.'} Mỗi tin nhắn gửi key qua server của bạn tới Claude; server không lưu key.
       </Text>

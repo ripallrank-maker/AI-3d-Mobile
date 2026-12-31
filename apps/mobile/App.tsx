@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import * as Clipboard from 'expo-clipboard';
 import { StatusBar } from 'expo-status-bar';
-import { KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { Keyboard, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Geometry } from '@ai3d/shared';
 import { Chat, Composer } from './src/Chat';
@@ -38,14 +38,14 @@ function Main() {
   const [sheet, setSheet] = useState<Sheet>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const selected = doc.objects.find((o) => o.id === selectedId);
-  const [covered, setCovered] = useState(0);
+  const { height: windowHeight } = useWindowDimensions();
+  const typing = useKeyboardShown();
+  /** Top edge of the chat panel, in window coordinates. */
+  const [chatTop, setChatTop] = useState<number | null>(null);
+  const covered = sheet === 'chat' && chatTop !== null ? Math.max(0, windowHeight - chatTop) : 0;
   const [chatError, setChatError] = useState<string | null>(null);
   const toggle = (s: Sheet) => setSheet((now) => (now === s ? null : s));
   const running = link === 'online' && chat.at(-1)?.state === 'running';
-
-  useEffect(() => {
-    if (sheet !== 'chat') setCovered(0);
-  }, [sheet]);
 
   /** Returns whether the message was accepted, so that the input keeps a rejected one. */
   const say = async (text: string) => {
@@ -119,7 +119,7 @@ function Main() {
             apiKey={apiKey}
             setApiKey={setApiKey}
             onClose={() => setSheet(null)}
-            onCovered={setCovered}
+            onTop={(y) => setChatTop(styles.bottom.top + y)}
           />
         )}
 
@@ -167,7 +167,8 @@ function Main() {
           onSend={say}
           onStop={() => workspace && stop(workspace)}
         />
-        <View style={[styles.bar, { paddingBottom: insets.bottom + 12 }]}>
+        {/* The keyboard leaves little room, and none of these are needed while typing. */}
+        <View style={[styles.bar, { paddingBottom: insets.bottom + 12 }, typing && { display: 'none' }]}>
           <Button label="Khung nhìn" onPress={() => viewer.current?.resetCamera()} />
           <Button label="Vật thể" active={sheet === 'objects'} onPress={() => toggle('objects')} />
           <Button label="Lịch sử" active={sheet === 'history'} onPress={() => toggle('history')} />
@@ -180,6 +181,18 @@ function Main() {
       </KeyboardAvoidingView>
     </View>
   );
+}
+
+function useKeyboardShown() {
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    const subs = [
+      Keyboard.addListener('keyboardDidShow', () => setShown(true)),
+      Keyboard.addListener('keyboardDidHide', () => setShown(false)),
+    ];
+    return () => subs.forEach((s) => s.remove());
+  }, []);
+  return shown;
 }
 
 function Connect({ workspace, gone, create }: Pick<ReturnType<typeof useWorkspace>, 'workspace' | 'create'> & { gone: boolean }) {
