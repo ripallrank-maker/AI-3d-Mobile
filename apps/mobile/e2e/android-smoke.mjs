@@ -30,6 +30,8 @@ async function find(pattern, seconds = 60) {
   while (Date.now() < end) {
     const crash = adb('logcat', '-d', '-s', 'AndroidRuntime:E').toString();
     if (crash.includes(`Process: ${APP}`)) throw new Error(`The app crashed:\n${crash.slice(0, 1500)}`);
+    const frozen = adb('logcat', '-d', '-s', 'ActivityManager:E').toString();
+    if (frozen.includes(`ANR in ${APP}`)) throw new Error('The app stopped responding');
     for (const [node] of dump().matchAll(/<node [^>]*>/g)) {
       const text = /\btext="([^"]*)"/.exec(node)?.[1] ?? '';
       const b = /bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/.exec(node);
@@ -50,6 +52,8 @@ const shot = async (name) => {
 };
 
 try {
+  // A slow emulator reports its own launcher as frozen, on top of the app. Ours is looked for in the log.
+  adb('shell', 'settings', 'put', 'global', 'hide_error_dialogs', '1');
   adb('install', '-r', process.argv[2]);
   if (existsSync('arcore.apk')) adb('install', '-r', 'arcore.apk');
   adb('logcat', '-c');
