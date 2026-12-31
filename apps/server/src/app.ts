@@ -8,7 +8,7 @@ import { createMcpServer } from './tools.js';
 
 const NEW_PER_HOUR = 30;
 
-export function createApp(store: Store): Server {
+export function createApp(store: Store, webDir = process.env.WEB_DIR): Server {
   const app = express();
   app.disable('x-powered-by');
   // Number of reverse proxies in front, so that req.ip is the real client.
@@ -59,6 +59,9 @@ export function createApp(store: Store): Server {
   });
   // Stateless: there is no server-to-client stream to open or session to delete.
   app.all(['/mcp', '/mcp/:token'], (_req, res) => void res.status(405).set('Allow', 'POST').end());
+
+  // The web build of the viewer, for trying it on a phone without installing anything.
+  if (webDir) app.use(express.static(webDir));
 
   app.use((err: Error & { status?: number }, _req: Request, res: Response, next: NextFunction) => {
     if (res.headersSent) return next(err);

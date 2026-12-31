@@ -169,6 +169,17 @@ describe('viewers', () => {
   });
 });
 
+it('serves the web viewer next to the API', async () => {
+  await writeFile(path.join(dir, 'index.html'), '<p>viewer</p>');
+  const web = createApp(new Store(dir), dir).listen(0);
+  await new Promise((r) => web.once('listening', r));
+  const at = `http://127.0.0.1:${(web.address() as AddressInfo).port}`;
+  expect(await (await fetch(at)).text()).toContain('viewer');
+  expect(await (await fetch(`${at}/health`)).json()).toEqual({ ok: true });
+  web.closeAllConnections();
+  web.close();
+});
+
 describe('storage', () => {
   it('survives a restart', async () => {
     const store = new Store(dir);

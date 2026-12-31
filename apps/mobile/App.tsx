@@ -7,6 +7,10 @@ import type { Geometry } from '@ai3d/shared';
 import { useWorkspace } from './src/useWorkspace';
 import { Viewer, type ViewerHandle } from './src/Viewer';
 
+// The hosted web build is served by the very server it should talk to.
+const DEFAULT_SERVER =
+  process.env.EXPO_PUBLIC_SERVER_URL ?? (Platform.OS === 'web' && !__DEV__ ? window.location.origin : '');
+
 type Sheet = 'objects' | 'history' | 'connect' | null;
 
 const SHAPES: Record<Geometry['type'], string> = {
@@ -130,7 +134,7 @@ function Main() {
 }
 
 function Connect({ workspace, create }: Pick<ReturnType<typeof useWorkspace>, 'workspace' | 'create'>) {
-  const [address, setAddress] = useState(workspace?.server ?? process.env.EXPO_PUBLIC_SERVER_URL ?? '');
+  const [address, setAddress] = useState(workspace?.server ?? DEFAULT_SERVER);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);

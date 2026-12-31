@@ -25,14 +25,25 @@ npm run mobile        # mở bằng Expo Go, hoặc bấm w để xem trên web
    - Claude web / mobile: thêm custom connector tại claude.ai/customize/connectors. Claude gọi từ cloud nên server **phải có địa chỉ https công khai, cổng 443**.
 3. Nói với AI: “Tạo một cái bàn gỗ 4 chân”.
 
+## Thử chỉ bằng điện thoại
+
+`render.yaml` tạo một server miễn phí trên Render, có sẵn bản web của app ở trang chủ:
+
+1. Mở `https://render.com/deploy?repo=https://github.com/ripallrank-maker/AI-3d-Mobile` và tạo service.
+2. Mở địa chỉ `https://….onrender.com` vừa nhận được, bấm **Kết nối AI** → **Tạo không gian** → **Chép địa chỉ MCP**.
+3. Thêm địa chỉ đó làm custom connector tại claude.ai/customize/connectors.
+
+Gói miễn phí ngủ sau 15 phút không dùng và **mất hết cảnh** khi ngủ. Khi đó phải tạo không gian mới và đổi lại địa chỉ connector.
+
 ## Đưa server lên mạng
 
-`Dockerfile` ở thư mục gốc chỉ đóng gói server. Cần một proxy https phía trước và ổ đĩa lâu dài gắn vào `/data`. Chỉ chạy **một** bản server cho mỗi ổ đĩa.
+`Dockerfile` ở thư mục gốc đóng gói server kèm bản web của app. Cần một proxy https phía trước và ổ đĩa lâu dài gắn vào `/data`. Chỉ chạy **một** bản server cho mỗi ổ đĩa.
 
 | Biến | Ý nghĩa |
 |---|---|
 | `PORT` | Cổng, mặc định 8787 |
 | `DATA_DIR` | Nơi lưu cảnh, mặc định `./data` |
+| `WEB_DIR` | Thư mục bản web để phục vụ ở trang chủ, Docker đặt sẵn |
 | `TRUST_PROXY` | Số proxy phía trước (thường là `1`), để giới hạn tạo không gian theo đúng IP |
 | `EXPO_PUBLIC_SERVER_URL` | Đặt khi build app, để điền sẵn địa chỉ server |
 
