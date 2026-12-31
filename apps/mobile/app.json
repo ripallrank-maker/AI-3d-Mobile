@@ -1,0 +1,45 @@
+{
+  "expo": {
+    "name": "AI 3D",
+    "slug": "ai-3d-mobile",
+    "version": "1.0.0",
+    "orientation": "default",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "dark",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.ripallrank.ai3dmobile"
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#14161B",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false,
+      "package": "com.ripallrank.ai3dmobile"
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "extraProguardRules": "# expo-gl's view is created by reflection but ships no keep rule: without this, release builds crash on launch.\n-keep class expo.modules.gl.** { *; }"
+          }
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "Chụp ảnh để AI dựng lại thành model 3D.",
+          "photosPermission": "Chọn ảnh để AI dựng lại thành model 3D.",
+          "microphonePermission": false
+        }
+      ]
+    ]
+  }
+}

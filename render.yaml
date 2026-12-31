@@ -1,0 +1,8 @@
+# Bản dùng thử miễn phí: ngủ sau 15 phút không dùng và mất cảnh mỗi lần ngủ.
+services:
+  - type: web
+    name: ai-3d-mobile
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    autoDeployTrigger: "off"
