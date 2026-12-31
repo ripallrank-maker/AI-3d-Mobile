@@ -1,6 +1,8 @@
 import { useRef, useState } from 'react';
 import { Linking, Platform, Pressable, ScrollView, Text, TextInput, View, type ScrollViewInstance } from 'react-native';
 import type { Activity, ChatMessage } from '@ai3d/shared';
+import type { Photo } from './photos';
+import { Thumbs } from './Scan';
 import { Button, styles } from './ui';
 
 interface ChatProps {
@@ -39,6 +41,7 @@ export function Chat({ messages, progress, error, apiKey, setApiKey, onClose, on
           m.role === 'user' ? (
             <View key={m.id} style={styles.mine}>
               <Text style={styles.message} selectable>{m.text}</Text>
+              {!!m.photos && <Text style={styles.muted}>Kèm {m.photos} ảnh</Text>}
             </View>
           ) : (
             <View key={m.id} style={styles.theirs} accessibilityLiveRegion="polite">
@@ -87,18 +90,22 @@ function KeyForm({ save }: { save(key: string): Promise<void> }) {
   );
 }
 
+export const REBUILD = 'Dựng lại cảnh trong các ảnh này thành model 3D.';
+
 interface ComposerProps {
   running: boolean;
+  photos: Photo[];
+  setPhotos(photos: Photo[]): void;
   onFocus(): void;
   onSend(text: string): Promise<boolean>;
   onStop(): void;
 }
 
-export function Composer({ running, onFocus, onSend, onStop }: ComposerProps) {
+export function Composer({ running, photos, setPhotos, onFocus, onSend, onStop }: ComposerProps) {
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const submit = async () => {
-    const message = text.trim();
+    const message = text.trim() || (photos.length ? REBUILD : '');
     if (!message || sending || running) return;
     setSending(true);
     try {
@@ -108,22 +115,25 @@ export function Composer({ running, onFocus, onSend, onStop }: ComposerProps) {
     }
   };
   return (
-    <View style={styles.composer}>
-      <TextInput
-        style={[styles.input, styles.composerInput]}
-        value={text}
-        onChangeText={setText}
-        onFocus={onFocus}
-        placeholder="Nhắn cho AI…"
-        placeholderTextColor="#9aa3b2"
-        multiline
-        rows={1}
-        maxLength={8000}
-        accessibilityLabel="Tin nhắn cho AI"
-      />
-      {running
-        ? <Button label="Dừng" onPress={onStop} />
-        : <Button label="Gửi" primary disabled={sending || !text.trim()} onPress={() => void submit()} />}
+    <View>
+      {!!photos.length && <View style={styles.attached}><Thumbs photos={photos} setPhotos={setPhotos} /></View>}
+      <View style={styles.composer}>
+        <TextInput
+          style={[styles.input, styles.composerInput]}
+          value={text}
+          onChangeText={setText}
+          onFocus={onFocus}
+          placeholder="Nhắn cho AI…"
+          placeholderTextColor="#9aa3b2"
+          multiline
+          rows={1}
+          maxLength={8000}
+          accessibilityLabel="Tin nhắn cho AI"
+        />
+        {running
+          ? <Button label="Dừng" onPress={onStop} />
+          : <Button label="Gửi" primary disabled={sending || (!text.trim() && !photos.length)} onPress={() => void submit()} />}
+      </View>
     </View>
   );
 }

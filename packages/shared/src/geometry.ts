@@ -47,6 +47,17 @@ export function buildGeometry(g: Geometry): THREE.BufferGeometry {
       const geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.Float32BufferAttribute(g.positions, 3));
       geo.setIndex(g.indices);
+      if (g.colors) {
+        const color = new THREE.Color();
+        const linear = new Float32Array(g.colors.length);
+        for (let i = 0; i < linear.length; i += 3) {
+          color.setRGB(g.colors[i] / 255, g.colors[i + 1] / 255, g.colors[i + 2] / 255, THREE.SRGBColorSpace).toArray(linear, i);
+        }
+        geo.setAttribute('color', new THREE.BufferAttribute(linear, 3));
+        // A scan is one noisy surface: smooth it. Looking for creases is also slow at this size.
+        geo.computeVertexNormals();
+        return geo;
+      }
       return toCreasedNormals(geo, 30 * DEG);
     }
   }
@@ -76,10 +87,17 @@ export function matrixToTransform(m: THREE.Matrix4): Pick<SceneObject, 'position
   };
 }
 
+/** Objects are immutable, and measuring a scan is slow. */
+const boundsOf = new WeakMap<SceneObject, THREE.Box3>();
+
 export function objectBounds(o: SceneObject): THREE.Box3 {
-  const geo = buildGeometry(o.geometry).applyMatrix4(objectMatrix(o));
-  geo.computeBoundingBox();
-  return geo.boundingBox!;
+  let box = boundsOf.get(o);
+  if (!box) {
+    const geo = buildGeometry(o.geometry).applyMatrix4(objectMatrix(o));
+    geo.computeBoundingBox();
+    boundsOf.set(o, (box = geo.boundingBox!));
+  }
+  return box.clone();
 }
 
 export function sceneBounds(doc: SceneDoc): THREE.Box3 {

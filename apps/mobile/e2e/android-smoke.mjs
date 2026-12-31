@@ -1,6 +1,6 @@
 // Drives the installed app through adb: create a workspace, let an MCP client build, check the picture.
 import { execFileSync, spawn } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { createFakeClaude, says, uses } from '../../server/test/fake-claude.ts';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
@@ -51,6 +51,7 @@ const shot = async (name) => {
 
 try {
   adb('install', '-r', process.argv[2]);
+  if (existsSync('arcore.apk')) adb('install', '-r', 'arcore.apk');
   adb('logcat', '-c');
   adb('shell', 'monkey', '-p', APP, '-c', 'android.intent.category.LAUNCHER', '1');
   await find(/^Cảnh đang trống$/, 120);
@@ -104,13 +105,39 @@ try {
   await tap(/^Gửi$/);
   await find(/^Added a red ball\.$/);
   await shot('8-chat');
+
+  // The scanner. The emulator's virtual room moves around the phone; how much depth it yields varies,
+  // so the picture is for a person to look at. Opening it and coming back must always work.
+  adb('shell', 'input', 'keyevent', 'KEYCODE_BACK');
+  await tap(/^Scan$/);
+  await find(/^Chụp ảnh$/);
+  await shot('9-scan');
+  adb('shell', 'pm', 'grant', APP, 'android.permission.CAMERA');
+  adb('shell', 'input', 'swipe', '500', '1700', '500', '1000', '300');
+  await tap(/^Bắt đầu quét$/);
+  const opened = await find(/^(Huỷ|Không mở được ARCore.*|Máy này .*|Cần cài .*)$/i, 40);
+  console.log('Scanner says:', opened.text);
+  await shot('10-scanner');
+  if (/^Huỷ$/i.test(opened.text)) {
+    for (let i = 0; i < 50; i++) {
+      const at = i / 50 * Math.PI * 4;
+      try {
+        adb('emu', 'physicalmodel', 'set', 'position', `${(Math.sin(at) * 0.4).toFixed(3)}:${(Math.cos(at) * 0.1).toFixed(3)}:0`);
+      } catch {}
+      await sleep(300);
+    }
+    await shot('11-scanning');
+    console.log('Scanner hints:', [...dump().matchAll(/\btext="([^"]+)"/g)].map((m) => m[1]));
+    await tap(/^Huỷ$/i);
+  }
+  await find(/^Scan$/);
   console.log('Smoke test passed');
 } catch (e) {
   await shot('failed').catch(() => {});
   writeFileSync('smoke/ui.xml', dump());
   throw e;
 } finally {
-  writeFileSync('smoke/logcat.txt', adb('logcat', '-d', '-s', 'ReactNativeJS:*', 'AndroidRuntime:*', 'EXGL:*', 'libc:F'));
+  writeFileSync('smoke/logcat.txt', adb('logcat', '-d', '-s', 'ReactNativeJS:*', 'native:W', 'AndroidRuntime:*', 'EXGL:*', 'libc:F'));
   server.kill();
   claude.server.closeAllConnections();
   claude.server.close();

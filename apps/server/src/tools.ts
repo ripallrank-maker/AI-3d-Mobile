@@ -15,11 +15,13 @@ import { booleanMesh } from './boolean.js';
 import { renderScene, VIEW_NAMES } from './render.js';
 import type { Workspace } from './store.js';
 
-const MAX_OBJECTS = 500;
+export const MAX_OBJECTS = 500;
 
 export const INSTRUCTIONS = `You are the only editor of a 3D scene that a person is watching live on their phone. They cannot edit it by hand, so do the modelling for them.
 Conventions: Y is up, the ground is y=0, units are metres, rotations are degrees (XYZ Euler). An object's position is the CENTRE of its shape, so a 1 m tall box standing on the ground has y=0.5. Lathe shapes are the exception: their origin is wherever the profile puts it.
-Work in this order: get_scene, build with create_objects (send related parts in one call, with clear names), then call render_view and look at the picture, and fix what is wrong before you say you are done. Check more than one view; parts that float or intersect are easy to miss from one side.`;
+Work in this order: get_scene, build with create_objects (send related parts in one call, with clear names), then call render_view and look at the picture, and fix what is wrong before you say you are done. Check more than one view; parts that float or intersect are easy to miss from one side.
+Working from photos: photos sent together show one place or object from different sides. First fix the real size from things of known size (a door is about 2 m high, a table 0.75 m, a chair seat 0.45 m), then list what you see and where it stands. Build the large surfaces first, then every distinct item as its own named object made of several parts, with colours taken from the photos. For a room, leave out the ceiling and the walls nearest the viewer so that the inside can be seen. Then compare render_view with the photos and correct positions, proportions and colours at least once. Do not invent what no photo shows; keep it plain and say so.
+A mesh object with "scanned": true was captured by the person with their phone. It is one rough surface at real size: use its bounds and render_view as the reference for size and layout. It cannot be split or used in booleans. When asked to clean it up, build proper objects in its place and then hide the scan.`;
 
 const n = z.number().finite().min(-10_000).max(10_000);
 const size = z.number().finite().min(0.0001).max(10_000);
@@ -64,7 +66,7 @@ function describe(o: SceneObject) {
   const box = objectBounds(o);
   return {
     ...o,
-    geometry: o.geometry.type === 'mesh' ? { type: 'mesh', triangles: o.geometry.indices.length / 3 } : o.geometry,
+    geometry: o.geometry.type === 'mesh' ? { type: 'mesh', triangles: o.geometry.indices.length / 3, ...(o.geometry.colors && { scanned: true }) } : o.geometry,
     worldBounds: { min: r3(box.min), max: r3(box.max) },
   };
 }

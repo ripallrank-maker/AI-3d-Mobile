@@ -78,6 +78,11 @@ export class SceneView {
       m.color.set(o.material.color);
       m.emissive.set(o.material.emissive);
       m.roughness = o.material.roughness;
+      const painted = mesh.geometry.hasAttribute('color');
+      if (m.vertexColors !== painted) {
+        m.vertexColors = painted;
+        m.needsUpdate = true;
+      }
       // Without an environment map a full metal has nothing to reflect and turns black.
       m.metalness = o.material.metalness * 0.4;
       m.opacity = o.material.opacity;

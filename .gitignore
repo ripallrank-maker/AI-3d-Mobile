@@ -7,4 +7,6 @@ data/
 *.log
 ios/
 android/
+# The native project is generated, but local modules are source.
+!apps/mobile/modules/*/android/
 expo-env.d.ts

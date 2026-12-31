@@ -5,16 +5,19 @@ import { WebSocketServer, type WebSocket } from 'ws';
 import { Chat, ChatBusyError } from './chat.js';
 import { exportGlb } from './glb.js';
 import type { Store } from './store.js';
+import { scanObject } from './scan.js';
 import { createMcpServer } from './tools.js';
 
 const NEW_PER_HOUR = 30;
+const MAX_PHOTOS = 8;
+// Base64 of the bytes FF D8 FF, which start every JPEG.
+const isJpeg = (v: unknown): v is string => typeof v === 'string' && /^\/9j\/[A-Za-z0-9+/]+=*$/.test(v);
 
 export function createApp(store: Store, webDir = process.env.WEB_DIR): Server {
   const app = express();
   app.disable('x-powered-by');
   // Number of reverse proxies in front, so that req.ip is the real client.
   if (process.env.TRUST_PROXY) app.set('trust proxy', Number(process.env.TRUST_PROXY));
-  app.use(express.json({ limit: '2mb' }));
   // Access is by token, never by cookie, so any origin may ask.
   app.use((req, res, next) => {
     res.set({
@@ -26,6 +29,14 @@ export function createApp(store: Store, webDir = process.env.WEB_DIR): Server {
     if (req.method === 'OPTIONS') res.sendStatus(204);
     else next();
   });
+
+  const editing = (req: Request) => store.find('edit', /^Bearer (.+)$/i.exec(req.headers.authorization ?? '')?.[1] ?? '');
+  // Photos and scans are large, so nobody without a workspace gets to send one.
+  app.use(['/api/chat', '/api/scan'], async (req, res, next) => {
+    if (await editing(req)) next();
+    else res.status(404).json({ error: 'Unknown workspace' });
+  }, express.json({ limit: '10mb' }));
+  app.use(express.json({ limit: '2mb' }));
 
   app.get('/health', (_req, res) => void res.json({ ok: true }));
 
@@ -53,7 +64,6 @@ export function createApp(store: Store, webDir = process.env.WEB_DIR): Server {
   });
 
   const chat = new Chat();
-  const editing = (req: Request) => store.find('edit', /^Bearer (.+)$/i.exec(req.headers.authorization ?? '')?.[1] ?? '');
   // Answers at once. The reply and the changes reach the app through its socket.
   app.post('/api/chat', async (req, res) => {
     const ws = await editing(req);
@@ -61,9 +71,13 @@ export function createApp(store: Store, webDir = process.env.WEB_DIR): Server {
     const text = typeof req.body?.text === 'string' ? req.body.text.trim() : '';
     const apiKey = req.get('x-api-key')?.trim();
     if (!text || text.length > 8000) return void res.status(400).json({ error: 'Send between 1 and 8000 characters' });
+    const photos: unknown = req.body?.photos ?? [];
+    if (!Array.isArray(photos) || photos.length > MAX_PHOTOS || !photos.every(isJpeg)) {
+      return void res.status(400).json({ error: `Send at most ${MAX_PHOTOS} JPEG photos` });
+    }
     if (!apiKey) return void res.status(400).json({ error: 'Missing API key' });
     try {
-      chat.send(ws, text, apiKey);
+      chat.send(ws, text, apiKey, photos);
     } catch (e) {
       if (e instanceof ChatBusyError) return void res.status(409).json({ error: e.message });
       throw e;
@@ -75,6 +89,16 @@ export function createApp(store: Store, webDir = process.env.WEB_DIR): Server {
     if (!ws) return void res.status(404).json({ error: 'Unknown workspace' });
     chat.stop(ws);
     res.json({ ok: true });
+  });
+
+  // The one thing a person can add to the scene without an AI: what their own camera measured.
+  app.post('/api/scan', async (req, res) => {
+    const ws = await editing(req);
+    if (!ws) return void res.status(404).json({ error: 'Unknown workspace' });
+    const made = await scanObject(ws.doc, req.body);
+    if (typeof made === 'string') return void res.status(400).json({ error: made });
+    ws.commit('scan', `Thêm ${made.name}`, { objects: [...ws.doc.objects, made] });
+    res.status(201).json({ id: made.id });
   });
 
   // The secret can sit in the URL (clients without header support) or in a bearer header.

@@ -23,6 +23,7 @@ export class ChatBusyError extends Error {}
 class ReplyError extends Error {}
 
 type History = Anthropic.Beta.BetaMessageParam[];
+type Photos = { messageId: string; jpegs: string[] };
 
 /** The in-app assistant: the same MCP tools as any outside AI, run with the person's own API key. */
 export class Chat {
@@ -30,21 +31,27 @@ export class Chat {
   /** Only in memory. `key` is a hash: thinking blocks are valid only for the account that made them. */
   private histories = new WeakMap<Workspace, { key: string; messages: History }>();
 
-  send(ws: Workspace, text: string, apiKey: string) {
+  /** The last photos sent, so that a conversation rebuilt from the transcript still has them. Only in memory. */
+  private photos = new WeakMap<Workspace, Photos>();
+
+  /** `jpegs` are base64. */
+  send(ws: Workspace, text: string, apiKey: string, jpegs: string[] = []) {
     if (this.running.has(ws.id)) throw new ChatBusyError('The assistant is still working');
     const abort = new AbortController();
     this.running.set(ws.id, abort);
     const key = createHash('sha256').update(apiKey).digest('hex');
     const known = this.histories.get(ws);
-    const past = known?.key === key ? known.messages : transcript(ws.chat);
+    const past = known?.key === key ? known.messages : transcript(ws.chat, this.photos.get(ws));
     // Kept again only if this turn ends well; otherwise the next one uses the transcript.
     this.histories.delete(ws);
 
-    ws.putChat({ id: randomUUID(), role: 'user', text, at: Date.now(), state: 'done' });
+    const id = randomUUID();
+    ws.putChat({ id, role: 'user', text, at: Date.now(), state: 'done', ...(jpegs.length && { photos: jpegs.length }) });
+    if (jpegs.length) this.photos.set(ws, { messageId: id, jpegs });
     const reply: ChatMessage = { id: randomUUID(), role: 'assistant', text: '', at: Date.now(), state: 'running' };
     ws.putChat(reply);
 
-    void this.run(ws, [...past, { role: 'user', content: text }], apiKey, abort.signal, (t) => {
+    void this.run(ws, [...past, { role: 'user', content: withPhotos(text, jpegs) }], apiKey, abort.signal, (t) => {
       reply.text = t;
       ws.putChat({ ...reply });
     })
@@ -138,11 +145,19 @@ export class Chat {
 const join = (a: string, b: string) => [a, b.trim()].filter(Boolean).join('\n\n');
 
 /** What was said, without the tool calls. The scene itself is always one get_scene away. */
-function transcript(chat: ChatMessage[]): History {
+function transcript(chat: ChatMessage[], photos?: Photos): History {
   return chat
     .filter((m) => m.text && m.state !== 'error')
     .slice(-30)
-    .map(({ role, text }) => ({ role, content: text }));
+    .map(({ id, role, text }) => ({ role, content: withPhotos(text, id === photos?.messageId ? photos.jpegs : []) }));
+}
+
+function withPhotos(text: string, jpegs: string[]): string | Anthropic.Beta.BetaContentBlockParam[] {
+  if (!jpegs.length) return text;
+  return [
+    ...jpegs.map((data) => ({ type: 'image' as const, source: { type: 'base64' as const, media_type: 'image/jpeg' as const, data } })),
+    { type: 'text' as const, text },
+  ];
 }
 
 function explain(e: unknown): string {

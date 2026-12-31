@@ -36,7 +36,7 @@ jobs:
       - run: npm ci
       - run: npx expo prebuild -p android --no-install
         working-directory: apps/mobile
-      - run: ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a --no-daemon
+      - run: ./gradlew assembleRelease :ar-scan:testReleaseUnitTest -PreactNativeArchitectures=arm64-v8a --no-daemon
         working-directory: apps/mobile/android
       - uses: actions/upload-artifact@v4
         with:
@@ -70,13 +70,17 @@ jobs:
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: ARCore for the emulator
+        # Without it the scanner is only checked for saying so.
+        continue-on-error: true
+        run: curl -sfL --retry 3 -o arcore.apk https://github.com/google-ar/arcore-android-sdk/releases/download/v1.58.0/Google_Play_Services_for_AR_1.58.0_x86_for_emulator.apk
       - uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34
           arch: x86_64
           target: google_apis
           profile: pixel_6
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -camera-back virtualscene
           script: node --import tsx apps/mobile/e2e/android-smoke.mjs apps/mobile/android/app/build/outputs/apk/release/app-release.apk
       - uses: actions/upload-artifact@v4
         if: always()

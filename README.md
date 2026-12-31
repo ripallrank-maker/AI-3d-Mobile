@@ -57,6 +57,13 @@ Mỗi PR, GitHub Actions (workflow **CI**) build một file APK cho máy arm64. 
 
 Vòng lặp AI chạy trên server và dùng đúng các MCP tool bên dưới, nên chuyển sang app khác thì AI vẫn làm tiếp. Key lưu trên máy người dùng và gửi kèm mỗi tin nhắn; server dùng xong là bỏ, không ghi ra file. Nếu bộ lọc an toàn từ chối nhầm, API tự chuyển lượt đó sang model khác (`fallbacks`).
 
+## Scan cảnh
+
+Nút **Scan** có hai cách:
+
+- **Chụp ảnh, AI dựng lại** (web và Android): gửi tối đa 8 ảnh cho Claude qua chat. Kết quả là nhiều vật thể riêng, sửa tiếp được, kích thước ước lượng. Ảnh được thu nhỏ trên máy và server chỉ giữ trong bộ nhớ.
+- **Quét bằng camera** (chỉ APK Android, máy hỗ trợ ARCore Depth): module `apps/mobile/modules/ar-scan` đo độ sâu khi bạn đi quanh cảnh, gộp thành một lưới có màu rồi gửi lên `POST /api/scan`. Server giản lược lưới xuống tối đa 40.000 tam giác. Kết quả là một khối liền, đúng kích thước thật nhưng bề mặt thô.
+
 ## MCP tools
 
 `get_scene`, `create_objects`, `update_objects`, `transform_objects`, `duplicate_objects`, `delete_objects`, `boolean_operation`, `set_environment`, `render_view`, `undo`, `redo`.
@@ -65,7 +72,7 @@ Vòng lặp AI chạy trên server và dùng đúng các MCP tool bên dưới, 
 
 ## Quyền truy cập
 
-Mỗi không gian có hai mã tách biệt: mã sửa chỉ dùng được với MCP, mã xem chỉ dùng được để nhận cảnh và tải GLB. App nhận dữ liệu qua WebSocket và server bỏ qua mọi thứ gửi ngược lên đó. App chỉ gửi được tin nhắn cho AI, không có lệnh sửa cảnh.
+Mỗi không gian có hai mã tách biệt: mã sửa chỉ dùng được với MCP, mã xem chỉ dùng được để nhận cảnh và tải GLB. App nhận dữ liệu qua WebSocket và server bỏ qua mọi thứ gửi ngược lên đó. App chỉ gửi được tin nhắn cho AI và bản scan từ camera, không có lệnh sửa cảnh.
 
 Địa chỉ MCP chứa mã sửa, nên ai có nó đều sửa được cảnh. Client nào hỗ trợ header thì có thể gọi `/mcp` với `Authorization: Bearer <mã>`.
 

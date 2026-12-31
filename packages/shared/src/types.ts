@@ -11,8 +11,8 @@ export type Geometry =
   | { type: 'plane'; width: number; depth: number }
   | { type: 'extrude'; points: Vec2[]; holes?: Vec2[][]; depth: number; bevel?: number }
   | { type: 'lathe'; points: Vec2[]; segments?: number }
-  /** Produced by boolean operations. Flat vertex and index arrays. */
-  | { type: 'mesh'; positions: number[]; indices: number[] };
+  /** Produced by boolean operations and scans. Flat vertex and index arrays; colors are sRGB bytes per vertex. */
+  | { type: 'mesh'; positions: number[]; indices: number[]; colors?: number[] };
 
 export interface Material {
   color: string;
@@ -59,6 +59,8 @@ export interface ChatMessage {
   role: 'user' | 'assistant';
   text: string;
   at: number;
+  /** How many photos came with it. The photos themselves are not kept in the document. */
+  photos?: number;
   /** User messages are always 'done'. */
   state: 'running' | 'done' | 'stopped' | 'error';
 }

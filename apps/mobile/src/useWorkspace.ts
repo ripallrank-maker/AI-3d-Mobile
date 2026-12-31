@@ -6,7 +6,7 @@ import { loadScene, loadWorkspace, saveScene, saveWorkspace, type Workspace } fr
 export type Link = 'loading' | 'none' | 'connecting' | 'online' | 'offline' | 'gone';
 const AI_IDLE_MS = 60_000;
 
-/** Receives the scene from the server. The only thing sent back is what the person says to the AI. */
+/** Receives the scene from the server. All that is sent back is what the person says to the AI and what their camera measured. */
 export function useWorkspace() {
   const [workspace, setWorkspace] = useState<Workspace | null>(null);
   const [doc, setDoc] = useState<SceneDoc>(emptyScene);
@@ -149,13 +149,13 @@ export function useWorkspace() {
   }, []);
 
   /** Throws with a message for the person when the server does not accept it. */
-  const send = useCallback(async (to: Workspace, text: string, apiKey: string) => {
+  const send = useCallback(async (to: Workspace, text: string, apiKey: string, photos: string[] = []) => {
     let res: Response;
     try {
       res = await fetch(`${to.server}/api/chat`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${to.editToken}`, 'X-Api-Key': apiKey, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text }),
+        body: JSON.stringify({ text, photos }),
       });
     } catch {
       throw new Error('Không gọi được server. Kiểm tra mạng rồi gửi lại.');
@@ -164,9 +164,24 @@ export function useWorkspace() {
     if (!res.ok) throw new Error(`Server trả lỗi ${res.status}`);
   }, []);
 
+  /** `json` is what the scanner made. The mesh comes back through the socket like any other change. */
+  const addScan = useCallback(async (to: Workspace, json: string) => {
+    let res: Response;
+    try {
+      res = await fetch(`${to.server}/api/scan`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${to.editToken}`, 'Content-Type': 'application/json' },
+        body: json,
+      });
+    } catch {
+      throw new Error('Không gửi được bản scan lên server. Kiểm tra mạng rồi quét lại.');
+    }
+    if (!res.ok) throw new Error(`Server không nhận bản scan (lỗi ${res.status}).`);
+  }, []);
+
   const stop = useCallback((to: Workspace) => {
     void fetch(`${to.server}/api/chat/stop`, { method: 'POST', headers: { Authorization: `Bearer ${to.editToken}` } }).catch(() => {});
   }, []);
 
-  return { workspace, doc, activity, chat, link, aiActive, create, send, stop };
+  return { workspace, doc, activity, chat, link, aiActive, create, send, addScan, stop };
 }

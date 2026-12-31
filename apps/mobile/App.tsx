@@ -4,7 +4,9 @@ import { StatusBar } from 'expo-status-bar';
 import { Keyboard, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Geometry } from '@ai3d/shared';
-import { Chat, Composer } from './src/Chat';
+import { Chat, Composer, REBUILD } from './src/Chat';
+import type { Photo } from './src/photos';
+import { Scan } from './src/Scan';
 import { useApiKey } from './src/useApiKey';
 import { useWorkspace } from './src/useWorkspace';
 import { Button, styles } from './src/ui';
@@ -14,7 +16,7 @@ import { Viewer, type ViewerHandle } from './src/Viewer';
 const DEFAULT_SERVER =
   process.env.EXPO_PUBLIC_SERVER_URL ?? (Platform.OS === 'web' && !__DEV__ ? window.location.origin : '');
 
-type Sheet = 'objects' | 'history' | 'connect' | 'chat' | null;
+type Sheet = 'objects' | 'history' | 'connect' | 'chat' | 'scan' | null;
 
 const SHAPES: Record<Geometry['type'], string> = {
   box: 'Hộp', sphere: 'Cầu', cylinder: 'Trụ', cone: 'Nón', torus: 'Vòng xuyến',
@@ -31,7 +33,7 @@ export default function App() {
 }
 
 function Main() {
-  const { workspace, doc, activity, chat, link, aiActive, create, send, stop } = useWorkspace();
+  const { workspace, doc, activity, chat, link, aiActive, create, send, addScan, stop } = useWorkspace();
   const [apiKey, setApiKey] = useApiKey();
   const insets = useSafeAreaInsets();
   const viewer = useRef<ViewerHandle>(null);
@@ -43,9 +45,19 @@ function Main() {
   /** Top edge of the chat panel, in window coordinates. */
   const [chatTop, setChatTop] = useState<number | null>(null);
   const covered = sheet === 'chat' && chatTop !== null ? Math.max(0, windowHeight - chatTop) : 0;
+  const [photos, setPhotos] = useState<Photo[]>([]);
   const [chatError, setChatError] = useState<string | null>(null);
   const toggle = (s: Sheet) => setSheet((now) => (now === s ? null : s));
   const running = link === 'online' && chat.at(-1)?.state === 'running';
+
+  /** A workspace to send to. Without one, shows where to make it. */
+  const ready = async () => {
+    // First use on a page that knows its server: no need to set anything up by hand.
+    const target = workspace ?? (DEFAULT_SERVER ? await create(DEFAULT_SERVER) : null);
+    if (target && link !== 'gone') return target;
+    setSheet('connect');
+    return null;
+  };
 
   /** Returns whether the message was accepted, so that the input keeps a rejected one. */
   const say = async (text: string) => {
@@ -53,13 +65,10 @@ function Main() {
     setChatError(null);
     if (!apiKey) return false;
     try {
-      // First use on a page that knows its server: no need to set anything up by hand.
-      const target = workspace ?? (DEFAULT_SERVER ? await create(DEFAULT_SERVER) : null);
-      if (!target || link === 'gone') {
-        setSheet('connect');
-        return false;
-      }
-      await send(target, text, apiKey);
+      const target = await ready();
+      if (!target) return false;
+      await send(target, text, apiKey, photos.map((p) => p.data));
+      setPhotos([]);
       return true;
     } catch (e) {
       setChatError(e instanceof Error ? e.message : String(e));
@@ -82,7 +91,10 @@ function Main() {
           <View style={[styles.dot, { backgroundColor: status.color }]} />
           <Text style={styles.pillText}>{status.label}</Text>
         </View>
-        <Button label="Kết nối AI" active={sheet === 'connect'} onPress={() => toggle('connect')} />
+        <View style={styles.swatchRow}>
+          <Button label="Scan" active={sheet === 'scan'} onPress={() => toggle('scan')} />
+          <Button label="Kết nối AI" active={sheet === 'connect'} onPress={() => toggle('connect')} />
+        </View>
       </View>
 
       {doc.objects.length === 0 && sheet === null && link !== 'loading' && (
@@ -156,6 +168,20 @@ function Main() {
                   {!activity.length && <Text style={styles.muted}>Chưa có thay đổi nào.</Text>}
                 </>
               )}
+              {sheet === 'scan' && (
+                <Scan
+                  photos={photos}
+                  setPhotos={setPhotos}
+                  onRebuild={() => void say(REBUILD)}
+                  onMesh={async (json) => {
+                    const target = await ready();
+                    if (!target) throw new Error('Hãy tạo không gian trước rồi quét lại.');
+                    await addScan(target, json);
+                    setSheet(null);
+                    viewer.current?.resetCamera();
+                  }}
+                />
+              )}
               {sheet === 'connect' && <Connect workspace={workspace} gone={link === 'gone'} create={create} />}
             </ScrollView>
           </View>
@@ -163,6 +189,8 @@ function Main() {
 
         <Composer
           running={running}
+          photos={sheet === 'scan' ? [] : photos}
+          setPhotos={setPhotos}
           onFocus={() => setSheet('chat')}
           onSend={say}
           onStop={() => workspace && stop(workspace)}

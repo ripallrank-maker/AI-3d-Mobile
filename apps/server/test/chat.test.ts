@@ -4,8 +4,9 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
-import type { ChatMessage } from '@ai3d/shared';
+import { objectBounds, type ChatMessage } from '@ai3d/shared';
 import { createApp } from '../src/app.js';
+import { exportGlb } from '../src/glb.js';
 import { Store, type Workspace } from '../src/store.js';
 import { createFakeClaude, says, uses } from './fake-claude.js';
 
@@ -127,4 +128,62 @@ it('needs the edit token and a key, and never stores the key', async () => {
   expect((await post('x', '')).status).toBe(400);
   token = 'wrong';
   expect((await post('x')).status).toBe(404);
+});
+
+const JPEG = '/9j/4AAQSkZJRg==';
+const send = (path: string, body: unknown, auth = token) =>
+  fetch(`${base}${path}`, { method: 'POST', headers: { Authorization: `Bearer ${auth}`, 'x-api-key': 'key-1', 'content-type': 'application/json' }, body: JSON.stringify(body) });
+
+it('shows photos to the model, and again after a failed turn', async () => {
+  replies.push({ status: 400, message: 'broken' }, says('Đã dựng.'));
+  expect((await send('/api/chat', { text: 'dựng lại', photos: [JPEG, JPEG] })).status).toBe(202);
+  await settled();
+  expect(asked[0].body.messages[0].content.map((c: any) => c.type)).toEqual(['image', 'image', 'text']);
+  expect(ws.chat[0]).toMatchObject({ text: 'dựng lại', photos: 2 });
+  expect(JSON.stringify(ws.chat)).not.toContain(JPEG);
+  await ask('thử lại');
+  expect(JSON.stringify(asked[1].body.messages)).toContain(JPEG);
+});
+
+it('refuses photos that are not JPEG, too many of them, and strangers', async () => {
+  expect((await send('/api/chat', { text: 'x', photos: ['aGVsbG8='] })).status).toBe(400);
+  expect((await send('/api/chat', { text: 'x', photos: Array(9).fill(JPEG) })).status).toBe(400);
+  expect((await send('/api/chat', { text: 'x', photos: [JPEG] }, 'nobody')).status).toBe(404);
+  expect(asked).toHaveLength(0);
+});
+
+it('adds a scan standing on the ground, in its own colours', async () => {
+  // A 2 m square floor at y = -1.4, where a phone held by a person sees it.
+  const scan = { positions: [-1, -1.4, -1, 1, -1.4, -1, 1, -1.4, 1, -1, -1.4, 1], indices: [0, 2, 1, 0, 3, 2], colors: Array(4).fill([200, 30, 30]).flat() };
+  expect((await send('/api/scan', scan)).status).toBe(201);
+  expect((await send('/api/scan', scan)).status).toBe(201);
+  const [a, b] = ws.doc.objects;
+  expect(a).toMatchObject({ name: 'Bản scan', position: [0, 0, 0] });
+  expect(b).toMatchObject({ name: 'Bản scan 2', position: [2.5, 0, 0] });
+  const glb = await exportGlb(ws.doc);
+  expect(glb.toString('latin1')).toContain('COLOR_0');
+  expect((await send('/api/scan', { ...scan, indices: [0, 1, 9] })).status).toBe(400);
+  expect((await send('/api/scan', { ...scan, colors: [1, 2, 3] })).status).toBe(400);
+  expect((await send('/api/scan', {})).status).toBe(400);
+  expect((await send('/api/scan', scan, 'nobody')).status).toBe(404);
+});
+
+it('simplifies a large scan without losing its shape', async () => {
+  // A 3 m square sheet of 160 x 160 cells with a bump, half red and half blue.
+  const n = 161;
+  const positions: number[] = [], colors: number[] = [], indices: number[] = [];
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const [x, z] = [(i / (n - 1)) * 3 - 1.5, (j / (n - 1)) * 3 - 1.5];
+    positions.push(x, Math.max(0, 0.5 - Math.hypot(x, z)), z);
+    colors.push(...(x < 0 ? [220, 20, 20] : [20, 20, 220]));
+    if (i && j) indices.push((j - 1) * n + i - 1, j * n + i, (j - 1) * n + i, (j - 1) * n + i - 1, j * n + i - 1, j * n + i);
+  }
+  expect((await send('/api/scan', { positions, colors, indices })).status).toBe(201);
+  const { geometry } = ws.doc.objects[0];
+  if (geometry.type !== 'mesh') throw new Error('not a mesh');
+  expect(geometry.indices.length / 3).toBeLessThanOrEqual(40_000);
+  expect(geometry.colors).toHaveLength(geometry.positions.length);
+  const box = objectBounds(ws.doc.objects[0]);
+  expect(box.max.x - box.min.x).toBeCloseTo(3, 1);
+  expect(box.max.y - box.min.y).toBeCloseTo(0.5, 1);
 });

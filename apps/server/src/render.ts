@@ -65,7 +65,9 @@ export function renderScene(doc: SceneDoc, { view = 'iso', focus, width = 640, h
     const pos = geo.getAttribute('position');
     const index = geo.getIndex();
     const count = index ? index.count : pos.count;
-    const base = new THREE.Color(o.material.color);
+    const tint = new THREE.Color(o.material.color);
+    const base = tint.clone();
+    const painted = geo.getAttribute('color');
     const glow = new THREE.Color(o.material.emissive);
     const alpha = o.material.opacity;
     for (let t = 0; t < count; t += 3) {
@@ -78,6 +80,15 @@ export function renderScene(doc: SceneDoc, { view = 'iso', focus, width = 640, h
       n.crossVectors(e1.subVectors(vertex[1], vertex[0]), e2.subVectors(vertex[2], vertex[0]));
       if (n.lengthSq() === 0) continue;
       n.normalize();
+      if (painted) {
+        base.setRGB(0, 0, 0);
+        for (let k = 0; k < 3; k++) {
+          const at = index ? index.getX(t + k) : t + k;
+          base.r += (painted.getX(at) * tint.r) / 3;
+          base.g += (painted.getY(at) * tint.g) / 3;
+          base.b += (painted.getZ(at) * tint.b) / 3;
+        }
+      }
       if (n.dot(toEye.subVectors(camera.position, vertex[0])) < 0) n.negate();
       const diffuse = Math.max(0, n.dot(sunDir));
       const r = base.r * (ambient + diffuse * sun.r) + glow.r;

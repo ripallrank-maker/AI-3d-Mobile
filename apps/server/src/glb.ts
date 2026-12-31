@@ -20,8 +20,9 @@ export async function exportGlb(doc: SceneDoc): Promise<Buffer> {
   for (const o of doc.objects) {
     if (!o.visible) continue;
     const m = o.material;
+    const geometry = buildGeometry(o.geometry);
     const mesh = new THREE.Mesh(
-      buildGeometry(o.geometry),
+      geometry,
       new THREE.MeshStandardMaterial({
         color: m.color,
         emissive: m.emissive,
@@ -30,6 +31,7 @@ export async function exportGlb(doc: SceneDoc): Promise<Buffer> {
         opacity: m.opacity,
         transparent: m.opacity < 1,
         side: THREE.DoubleSide,
+        vertexColors: geometry.hasAttribute('color'),
       }),
     );
     mesh.name = o.name;
