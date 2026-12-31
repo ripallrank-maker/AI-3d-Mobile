@@ -22,6 +22,16 @@
     },
     "web": {
       "favicon": "./assets/favicon.png"
-    }
+    },
+    "plugins": [
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "extraProguardRules": "# expo-gl's view is created by reflection but ships no keep rule: without this, release builds crash on launch.\n-keep class expo.modules.gl.** { *; }"
+          }
+        }
+      ]
+    ]
   }
 }

@@ -28,6 +28,8 @@ const dump = () => {
 async function find(pattern, seconds = 60) {
   const end = Date.now() + seconds * 1000;
   while (Date.now() < end) {
+    const crash = adb('logcat', '-d', '-s', 'AndroidRuntime:E').toString();
+    if (crash.includes(`Process: ${APP}`)) throw new Error(`The app crashed:\n${crash.slice(0, 1500)}`);
     for (const [node] of dump().matchAll(/<node [^>]*>/g)) {
       const text = /\btext="([^"]*)"/.exec(node)?.[1] ?? '';
       const b = /bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/.exec(node);
