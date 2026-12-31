@@ -8,6 +8,8 @@ version = '0.1.0'
 
 android {
   namespace "expo.modules.arscan"
+  // The build that ships is the one to test; a debug variant would compile every dependency again.
+  testBuildType "release"
   defaultConfig {
     versionCode 1
     versionName '0.1.0'
