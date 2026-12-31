@@ -86,6 +86,7 @@ jobs:
           target: google_apis
           profile: pixel_6
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -camera-back virtualscene
+          pre-emulator-launch-script: printf 'hw.camera.back=virtualscene\nhw.camera.front=emulated\nhw.sensors.orientation=yes\n' >> ~/.android/avd/test.avd/config.ini
           script: node --import tsx apps/mobile/e2e/android-smoke.mjs apps/mobile/android/app/build/outputs/apk/release/app-release.apk
       - uses: actions/upload-artifact@v4
         if: always()

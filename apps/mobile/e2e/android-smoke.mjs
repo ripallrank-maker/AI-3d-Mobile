@@ -124,6 +124,13 @@ try {
   await shot('9-scan');
   adb('shell', 'pm', 'grant', APP, 'android.permission.CAMERA');
   adb('shell', 'input', 'swipe', '500', '1700', '500', '1000', '300');
+  // The virtual camera shows up well after the rest of the system, if at all.
+  let cameras = '';
+  for (let i = 0; i < 30 && !/Number of camera devices: [1-9]/.test(cameras); i++) {
+    if (i) await sleep(1000);
+    cameras = adb('shell', 'dumpsys', 'media.camera').toString();
+  }
+  console.log('Cameras:', /Number of camera devices: \d+/.exec(cameras)?.[0] ?? cameras.slice(0, 500));
   await tap(/^Bắt đầu quét$/);
   const opened = await find(/^(Huỷ|Không mở được ARCore.*|Máy này .*|Cần cài .*)$/i, 40);
   console.log('Scanner says:', opened.text);
